@@ -1,0 +1,7 @@
+llave_odds.txt
+__pycache__/
+cache/*
+!cache/creditos.txt
+!cache/clima.json
+sitio/
+.DS_Store

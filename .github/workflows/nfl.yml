@@ -1,0 +1,74 @@
+name: Modelo NFL
+
+on:
+  schedule:
+    # GitHub usa hora UTC. Ciudad de México = UTC-6 todo el año.
+    - cron: "30 0 * * 6"   # viernes 6:30 pm  -> lesiones y clima
+    - cron: "7 0 * * 0"    # sábado 6:07 pm   -> lesiones y clima
+    - cron: "13 16 * * 0"  # domingo 10:13 am -> análisis completo con props + selección v2
+    - cron: "3 16 * * 2"   # martes 10:03 am  -> califica picks
+  workflow_dispatch:
+    inputs:
+      completo:
+        description: "¿Análisis completo con props? (gasta ~110 créditos)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: modelo-nfl
+  cancel-in-progress: false
+
+jobs:
+  correr:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    env:
+      TZ: America/Mexico_City
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      NFL_COMPLETO: ${{ inputs.completo && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar librerías
+        run: pip install -r requirements.txt
+
+      - name: Correr el modelo
+        run: python nfl.py auto
+
+      - name: Guardar resultados en el repositorio
+        if: always()
+        run: |
+          git config user.name "modelo-nfl"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f reportes picks.csv cache/creditos.txt cache/clima.json 2>/dev/null || true
+          git commit -m "Corrida $(date '+%Y-%m-%d %H:%M')" || echo "Sin cambios"
+          git push
+
+      - name: Armar la página
+        if: always()
+        run: |
+          mkdir -p sitio
+          if [ -f reportes/ultima.html ]; then cp reportes/ultima.html sitio/index.html; else echo "<h1>Aún no hay corridas</h1>" > sitio/index.html; fi
+          cp reportes/app_*.html sitio/ 2>/dev/null || true
+
+      - uses: actions/configure-pages@v5
+        if: always()
+      - uses: actions/upload-pages-artifact@v3
+        if: always()
+        with:
+          path: sitio
+      - id: publicar
+        if: always()
+        uses: actions/deploy-pages@v4
