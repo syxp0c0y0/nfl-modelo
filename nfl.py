@@ -112,21 +112,24 @@ def _notificar(titulo, texto):
         subprocess.run(["osascript", "-e", f'display notification "{t}" with title "{titulo}"'], check=False)
 
 
-def _guardar_v2(datos_app):
-    """Guarda la selección v2 de la corrida con props (para calificarla después)."""
+def _guardar_v2(datos_app, oficial=True):
+    """Guarda la selección v2 (para calificarla después). La oficial es la del domingo;
+    una corrida manual se guarda con fecha y hora para no pisarla."""
     import csv, json, shutil
+    from datetime import datetime
     s, w = datos_app["temporada"], datos_app["semana"]
-    base = os.path.join(config.SALIDA_DIR, f"picks_v2_semana_{s}_{w:02d}")
+    sufijo = "" if oficial else datetime.now().strftime("_manual_%m%d_%H%M")
+    base = os.path.join(config.SALIDA_DIR, f"picks_v2_semana_{s}_{w:02d}{sufijo}")
     with open(base + ".csv", "w", newline="", encoding="utf-8") as f:
         wr = csv.writer(f)
         wr.writerow(["partido", "jugador", "tipo", "apuesta", "momio", "casa", "p_modelo", "p_mercado", "p_final", "ev"])
         for p in datos_app["picks_v2"]:
             wr.writerow([p["partido"], p["jugador"], p["tipo"], p["apuesta"], p["momio"], p["casa"],
                          p["pm"], p["pk"], p["pf"], p["ev"]])
-    json.dump(datos_app, open(os.path.join(config.SALIDA_DIR, f"snapshot_v2_semana_{s}_{w:02d}.json"), "w",
+    json.dump(datos_app, open(os.path.join(config.SALIDA_DIR, f"snapshot_v2_semana_{s}_{w:02d}{sufijo}.json"), "w",
                               encoding="utf-8"), ensure_ascii=False)
     shutil.copyfile(os.path.join(config.SALIDA_DIR, f"app_semana_{s}_{w:02d}.html"),
-                    os.path.join(config.SALIDA_DIR, f"app_v2_semana_{s}_{w:02d}.html"))
+                    os.path.join(config.SALIDA_DIR, f"app_v2_semana_{s}_{w:02d}{sufijo}.html"))
 
 
 def cmd_auto(args):
@@ -153,7 +156,7 @@ def cmd_auto(args):
                                no_registrar=not con_props, abrir=False)
         datos_app = cmd_analizar(a)
         if con_props:
-            _guardar_v2(datos_app)
+            _guardar_v2(datos_app, oficial=(dia == 6))
         msg = (f"Semana {datos_app['semana']}: {len(datos_app['picks_v2'])} picks v2 listos." if con_props
                else f"Semana {datos_app['semana']}: lesiones y clima actualizados.")
         _notificar("NFL · modelo", msg)
